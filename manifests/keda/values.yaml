@@ -1,0 +1,67 @@
+# Helm values for the kedacore/keda chart (cloud-agnostic install, works on
+# any managed Kubernetes cluster). This cluster additionally enforces
+# Kyverno pod-security policies (currently in Audit mode); these values
+# make the KEDA pods compliant with the restricted profile regardless:
+# non-root, no added capabilities, RuntimeDefault seccomp, read-only
+# root filesystem, and explicit resource requests/limits.
+#
+# Note: these values largely mirror the kedacore/keda chart's own secure
+# defaults - listed explicitly here so compliance is visible and pinned
+# rather than implicit.
+
+securityContext:
+  operator:
+    capabilities:
+      drop:
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    seccompProfile:
+      type: RuntimeDefault
+  metricServer:
+    capabilities:
+      drop:
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    seccompProfile:
+      type: RuntimeDefault
+  webhooks:
+    capabilities:
+      drop:
+        - ALL
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    seccompProfile:
+      type: RuntimeDefault
+
+podSecurityContext:
+  operator:
+    runAsNonRoot: true
+  metricServer:
+    runAsNonRoot: true
+  webhooks:
+    runAsNonRoot: true
+
+resources:
+  operator:
+    requests:
+      cpu: 100m
+      memory: 100Mi
+    limits:
+      cpu: 500m
+      memory: 500Mi
+  metricServer:
+    requests:
+      cpu: 100m
+      memory: 100Mi
+    limits:
+      cpu: 500m
+      memory: 500Mi
+  webhooks:
+    requests:
+      cpu: 50m
+      memory: 50Mi
+    limits:
+      cpu: 200m
+      memory: 200Mi

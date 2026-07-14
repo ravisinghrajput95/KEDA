@@ -1,0 +1,48 @@
+# Generates HTTP load against cloudcart-backend to push
+# cloudcart_http_requests_total above the ScaledObject's threshold and
+# demonstrate KEDA scaling the deployment out (and back down once this
+# Job completes and traffic drops).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cloudcart-load-generator
+  namespace: cloudcart
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: cloudcart-load-generator
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: load-generator
+          image: curlimages/curl:8.11.1
+          command:
+            - /bin/sh
+            - -c
+            - |
+              echo "Generating load against cloudcart-backend for 5 minutes..."
+              end=$((SECONDS+300))
+              while [ $SECONDS -lt $end ]; do
+                curl -s -o /dev/null http://cloudcart-backend.cloudcart.svc:5000/ &
+                curl -s -o /dev/null http://cloudcart-backend.cloudcart.svc:5000/health &
+                sleep 0.05
+              done
+              wait
+              echo "Load generation complete."
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi

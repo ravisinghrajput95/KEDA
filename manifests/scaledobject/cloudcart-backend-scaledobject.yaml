@@ -1,0 +1,26 @@
+# Scales the existing cloudcart-backend Deployment based on its own
+# request-rate metric, scraped by the cluster's Prometheus and queried
+# directly by KEDA - no cloud-provider metrics API involved, so this
+# works unmodified on any managed Kubernetes cluster with an in-cluster
+# Prometheus (self-hosted kube-prometheus-stack, not a managed/hosted one).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: cloudcart-backend-scaledobject
+  namespace: cloudcart
+spec:
+  scaleTargetRef:
+    name: cloudcart-backend
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 15   # matches the ServiceMonitor scrape interval
+  cooldownPeriod: 60
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        # exclude the /metrics scrape itself so Prometheus polling it
+        # doesn't count as load
+        query: sum(rate(cloudcart_http_requests_total{endpoint!="metrics.prometheus_metrics"}[2m]))
+        threshold: "3"
+        activationThreshold: "0.5"
