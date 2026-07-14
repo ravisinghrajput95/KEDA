@@ -1,6 +1,6 @@
-# Generates HTTP load against cloudcart-backend to push
-# cloudcart_http_requests_total above the ScaledObject's threshold and
-# demonstrate KEDA scaling the deployment out (and back down once this
+# Generates HTTP load against cloudcart-backend and cloudcart-frontend to
+# push their request-rate metrics above each ScaledObject's threshold and
+# demonstrate KEDA scaling both deployments out (and back down once this
 # Job completes and traffic drops).
 apiVersion: batch/v1
 kind: Job
@@ -22,11 +22,12 @@ spec:
             - /bin/sh
             - -c
             - |
-              echo "Generating load against cloudcart-backend for 5 minutes..."
-              end=$((SECONDS+300))
-              while [ $SECONDS -lt $end ]; do
+              echo "Generating load against cloudcart-backend and cloudcart-frontend for 5 minutes..."
+              start=$(date +%s)
+              while [ $(( $(date +%s) - start )) -lt 300 ]; do
                 curl -s -o /dev/null http://cloudcart-backend.cloudcart.svc:5000/ &
                 curl -s -o /dev/null http://cloudcart-backend.cloudcart.svc:5000/health &
+                curl -s -o /dev/null http://cloudcart-frontend.cloudcart.svc:80/ &
                 sleep 0.05
               done
               wait
@@ -34,6 +35,10 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
+            # curlimages/curl's default user (curl_user) has a non-numeric
+            # name, so kubelet can't verify runAsNonRoot without an
+            # explicit numeric runAsUser here.
+            runAsUser: 1000
             capabilities:
               drop:
                 - ALL

@@ -1,0 +1,71 @@
+# Strategic merge patch applied on top of the Helm-managed cloudcart-frontend
+# Deployment (the cloudcart chart has no sidecar/extraContainers hook, so
+# this is layered on afterwards - see README for the tradeoff).
+#
+# Apply with:
+#   kubectl patch deployment cloudcart-frontend -n cloudcart \
+#     --patch-file manifests/frontend-metrics/frontend-deployment-patch.yaml
+#
+# Adds:
+#   - a volume mount overriding the frontend container's nginx config
+#     template with the stub_status-enabled version (see nginx-configmap.yaml)
+#   - an nginx-prometheus-exporter sidecar exposing nginx request metrics
+#     on :9113/metrics
+#   - prometheus.io/* pod annotations so the cluster's existing
+#     annotation-based scrape job (which already covers the whole
+#     `cloudcart` namespace for the backend) picks up the frontend too.
+#     This namespace runs Istio with STRICT mTLS (PeerAuthentication
+#     `default`); a plain ServiceMonitor/PodMonitor hitting the exporter
+#     port directly gets connection-reset by the sidecar. The
+#     annotation-based job works because Istio's injector transparently
+#     rewrites prometheus.io/* annotations to route through its own
+#     mTLS-exempt merged metrics endpoint (:15020/stats/prometheus),
+#     which fetches the real target over localhost internally - the same
+#     mechanism the backend already relies on.
+#
+# Note: re-running this file as a second `kubectl patch` after it's
+# already applied will *add* a second volumeMounts entry rather than
+# replace it, because strategic merge patch matches volumeMounts by
+# mountPath, not name. Apply once from a clean Deployment, or use
+# `kubectl apply` against a full manifest instead for idempotent updates.
+spec:
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9113"
+    spec:
+      volumes:
+        - name: nginx-conf
+          configMap:
+            name: cloudcart-frontend-nginx-conf
+      containers:
+        - name: frontend
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/templates/default.conf.template
+              subPath: default.conf.template
+        - name: nginx-exporter
+          image: nginx/nginx-prometheus-exporter:1.4.1
+          args:
+            - --nginx.scrape-uri=http://localhost:80/stub_status
+          ports:
+            - name: metrics
+              containerPort: 9113
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi

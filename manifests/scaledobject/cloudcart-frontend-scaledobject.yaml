@@ -1,0 +1,29 @@
+# Scales cloudcart-frontend using its nginx request rate, exposed via the
+# nginx-prometheus-exporter sidecar (see manifests/frontend-metrics/) and
+# scraped by the cluster's Prometheus - same cloud-agnostic pattern as the
+# backend ScaledObject, just a different metric source (nginx stub_status
+# instead of an application-level counter).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: cloudcart-frontend-scaledobject
+  namespace: cloudcart
+spec:
+  scaleTargetRef:
+    name: cloudcart-frontend
+  minReplicaCount: 1
+  maxReplicaCount: 3
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60
+        scaleUp:
+          stabilizationWindowSeconds: 0
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        query: sum(rate(nginx_http_requests_total[2m]))
+        threshold: "3"
+        activationThreshold: "0.5"

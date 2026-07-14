@@ -1,0 +1,47 @@
+# Overrides the frontend image's nginx config *template*
+# (/etc/nginx/templates/default.conf.template) to add a stub_status
+# endpoint, restricted to localhost, so the nginx-prometheus-exporter
+# sidecar can scrape request metrics.
+#
+# The base nginx image generates /etc/nginx/conf.d/default.conf from this
+# template via envsubst on every container start (see
+# docker-entrypoint.d/20-envsubst-on-templates.sh) - mounting a file
+# directly at the conf.d path instead breaks that step, since conf.d is
+# otherwise a writable, generated directory, not a static one.
+#
+# Everything except the added `location /stub_status` block is an exact
+# copy of the frontend image's existing config - no other behavior changes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudcart-frontend-nginx-conf
+  namespace: cloudcart
+data:
+  default.conf.template: |
+    server {
+        listen 80;
+        server_name localhost;
+
+        root /usr/share/nginx/html;
+        index index.html;
+
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        location /api/ {
+            proxy_pass http://cloudcart-backend:5000/api/;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        }
+
+        location /stub_status {
+            stub_status;
+            allow 127.0.0.1;
+            deny all;
+        }
+
+        # VULN: Expose server version
+        server_tokens on;
+    }

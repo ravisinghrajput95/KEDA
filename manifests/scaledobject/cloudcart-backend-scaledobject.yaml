@@ -13,8 +13,17 @@ spec:
     name: cloudcart-backend
   minReplicaCount: 1
   maxReplicaCount: 4
-  pollingInterval: 15   # matches the ServiceMonitor scrape interval
-  cooldownPeriod: 60
+  # pollingInterval/cooldownPeriod are no-ops here: KEDA only uses them for
+  # scale-to/from-zero (minReplicaCount: 0). With minReplicaCount >= 1, the
+  # underlying HPA controller polls on its own default sync period (15s),
+  # and scale-down pacing is controlled via the behavior block below instead.
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60
+        scaleUp:
+          stabilizationWindowSeconds: 0
   triggers:
     - type: prometheus
       metadata:
